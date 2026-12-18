@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=cosmic-toys Applet
-Comment=Quick access to cosmic-toys utilities
+Name=Colpiq Applet
+Comment=Quick access to Colpiq utilities
 Type=Application
 Icon=color-select-symbolic
-Exec=cosmic-toys-applet
+Exec=colpiq-applet
 Terminal=false
 StartupNotify=true
 Categories=COSMIC

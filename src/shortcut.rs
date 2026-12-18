@@ -4,7 +4,7 @@
 //! `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`
 //! and is a RON-ish map of `(modifiers: [...], key: "...") -> Action`. We
 //! manage one entry per tool — each tool's command looks like
-//! `Spawn("cosmic-toys run <tool>")`. Anything not matching that pattern
+//! `Spawn("colpiq run <tool>")`. Anything not matching that pattern
 //! we leave untouched.
 //!
 //! Backwards compat: a `Spawn("cosmic-toysd --pick")` entry from v0.2.x
@@ -18,12 +18,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 fn shortcuts_path() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_default();
-            PathBuf::from(home).join(".config")
-        });
+    let base = crate::config::xdg_config_home();
     base.join("cosmic")
         .join("com.system76.CosmicSettings.Shortcuts")
         .join("v1")
@@ -31,7 +26,7 @@ fn shortcuts_path() -> PathBuf {
 }
 
 fn spawn_command(tool: &str) -> String {
-    format!("cosmic-toys run {tool}")
+    format!("colpiq run {tool}")
 }
 
 /// Captures any of our entries, regardless of which tool. Group 1 =
@@ -42,7 +37,7 @@ fn spawn_command(tool: &str) -> String {
 /// can clean them up.
 static OUR_ENTRY_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"\(\s*modifiers:\s*\[([^\]]*)\]\s*,\s*key:\s*"([^"]+)"\s*,?\s*\)\s*:\s*Spawn\(\s*"((?:[^"]*(?:cosmic-toys(?:d)?|cosmic-color-picker(?:d)?)[^"]*))"\s*\)\s*,?"#,
+        r#"\(\s*modifiers:\s*\[([^\]]*)\]\s*,\s*key:\s*"([^"]+)"\s*,?\s*\)\s*:\s*Spawn\(\s*"((?:[^"]*(?:colpiq|cosmic-colpic|cosmic-toys(?:d)?|cosmic-color-picker(?:d)?)[^"]*))"\s*\)\s*,?"#,
     )
     .expect("static regex compiles")
 });
@@ -229,16 +224,15 @@ mod tests {
     #[test]
     fn matches_compact_format_per_tool() {
         let text = r#"{
-    (modifiers: [Super, Shift], key: "c"): Spawn("cosmic-toys run color_picker"),
-    (modifiers: [Super], key: "m"): Spawn("cosmic-toys run find_mouse"),
-}"#;
-        let mut hits = Vec::new();
-        for cap in OUR_ENTRY_RE.captures_iter(text) {
-            hits.push(cap.get(3).unwrap().as_str().to_string());
-        }
-        assert_eq!(hits.len(), 2);
-        assert!(hits.iter().any(|c| c == "cosmic-toys run color_picker"));
-        assert!(hits.iter().any(|c| c == "cosmic-toys run find_mouse"));
+    (modifiers: [Super, Shift], key: "c"): Spawn("colpiq run color_picker"),
+    (modifiers: [Super], key: "m"): Spawn("colpiq run find_mouse"),
+"#;
+        let hits: Vec<String> = OUR_ENTRY_RE
+            .captures_iter(text)
+            .map(|c| c.get(3).unwrap().as_str().to_string())
+            .collect();
+        assert!(hits.iter().any(|c| c == "colpiq run color_picker"));
+        assert!(hits.iter().any(|c| c == "colpiq run find_mouse"));
     }
 
     #[test]

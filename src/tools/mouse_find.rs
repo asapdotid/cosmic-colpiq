@@ -14,9 +14,9 @@ use cosmic::widget;
 pub fn page(_app: &AppModel) -> Element<'_, Message> {
     widget::container(
         widget::Column::new()
-            .spacing(16)
+            .spacing(10)
             .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::icon::from_name("input-mouse-symbolic").size(64))
+            .push(widget::icon::from_name("input-mouse-symbolic").size(48))
             .push(widget::text::title3(fl!("mouse-find-title")))
             .push(widget::text::body(fl!("mouse-find-body")))
             .push(
@@ -25,7 +25,7 @@ pub fn page(_app: &AppModel) -> Element<'_, Message> {
             ),
     )
     .center_x(Length::Fill)
-    .padding(48)
+    .padding(24)
     .into()
 }
 
@@ -44,7 +44,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
             widget::Row::new()
                 .spacing(12)
                 .align_y(cosmic::iced::Alignment::Center)
-                .push(slider.width(Length::Fixed(180.0)))
+                .push(slider.width(Length::Fixed(140.0)))
                 .push(value_label),
         )
     };
@@ -54,7 +54,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
         cfg.mouse_find_ring_color.clone(),
     )
     .on_input(Message::SetMouseFindRingColor)
-    .width(Length::Fixed(180.0));
+    .width(Length::Fixed(140.0));
 
     let color_row = widget::settings::item(
         fl!("mouse-find-ring-color"),
@@ -65,7 +65,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
     );
 
     let reset_row = widget::Row::new()
-        .padding(8)
+        .padding([4, 8])
         .align_y(cosmic::iced::Alignment::Center)
         .push(widget::Space::new().width(Length::Fill))
         .push(

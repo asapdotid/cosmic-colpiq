@@ -1,4 +1,4 @@
-app-title = cosmic-toys
+app-title = Colpiq
 nav-picker = Color Picker
 nav-mouse-find = Find Mouse
 nav-screen-ruler = Screen Ruler
@@ -94,4 +94,4 @@ about-tagline = A PowerToys-style toolbox for the COSMIC desktop.
 about-source = Source
 about-issues = Report an issue
 about-license = MIT License
-about-copyright = © 2026 pyxyll
+about-copyright = © 2026 asapdotid

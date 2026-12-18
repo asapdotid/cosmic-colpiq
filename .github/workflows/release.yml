@@ -41,11 +41,11 @@ jobs:
           cargo install --locked cargo-generate-rpm
 
       - name: Build .deb
-        run: cargo deb -p cosmic-toys --no-build --no-strip
+        run: cargo deb -p colpiq --no-build --no-strip
         # cargo-deb writes to target/debian/<pkg>_<version>_<arch>.deb
 
       - name: Build .rpm
-        run: cargo generate-rpm -p gui --auto-req disabled
+        run: cargo generate-rpm --auto-req disabled
         # cargo-generate-rpm writes to target/generate-rpm/<pkg>-<version>-<arch>.rpm
         # auto-req disabled because the binary deps are listed manually in
         # [package.metadata.generate-rpm.requires]; auto-detection picks up
@@ -55,16 +55,14 @@ jobs:
         run: |
           VERSION="${GITHUB_REF#refs/tags/v}"
           VERSION="${VERSION:-dev}"
-          STAGING="cosmic-toys-${VERSION}-x86_64-linux"
-          mkdir -p "$STAGING"/{bin,share/applications,share/icons/hicolor/scalable/apps,share/metainfo,lib/systemd/user}
-          cp target/release/cosmic-toys        "$STAGING/bin/"
-          cp target/release/cosmic-toysd       "$STAGING/bin/"
-          cp target/release/cosmic-toys-applet "$STAGING/bin/"
-          cp gui/resources/com.pyxyll.CosmicToys.desktop                "$STAGING/share/applications/"
-          cp applet/resources/com.pyxyll.CosmicToysApplet.desktop       "$STAGING/share/applications/"
-          cp gui/resources/com.pyxyll.CosmicToys.svg                    "$STAGING/share/icons/hicolor/scalable/apps/"
-          cp gui/resources/com.pyxyll.CosmicToys.metainfo.xml           "$STAGING/share/metainfo/"
-          cp dist/systemd/cosmic-toysd.service                         "$STAGING/lib/systemd/user/"
+          STAGING="colpiq-${VERSION}-x86_64-linux"
+          mkdir -p "$STAGING"/{bin,share/applications,share/icons/hicolor/scalable/apps,share/metainfo}
+          cp target/release/colpiq        "$STAGING/bin/"
+          cp target/release/colpiq-applet "$STAGING/bin/"
+          cp resources/com.asapdotid.Colpiq.desktop                "$STAGING/share/applications/"
+          cp applet/resources/com.asapdotid.ColpiqApplet.desktop "$STAGING/share/applications/"
+          cp resources/com.asapdotid.Colpiq.svg                    "$STAGING/share/icons/hicolor/scalable/apps/"
+          cp resources/com.asapdotid.Colpiq.metainfo.xml           "$STAGING/share/metainfo/"
           cp LICENSE README.md "$STAGING/"
           tar -czf "$STAGING.tar.gz" "$STAGING"
 
@@ -73,7 +71,7 @@ jobs:
           mkdir -p release-artifacts
           cp target/debian/*.deb              release-artifacts/
           cp target/generate-rpm/*.rpm        release-artifacts/
-          cp cosmic-toys-*.tar.gz     release-artifacts/
+          cp colpiq-*.tar.gz     release-artifacts/
           ls -la release-artifacts/
 
       - name: Upload artifacts to GitHub release

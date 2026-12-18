@@ -52,21 +52,21 @@ fn pick_icon_button(app: &AppModel) -> Element<'_, Message> {
 fn welcome_view(app: &AppModel) -> Element<'_, Message> {
     widget::container(
         widget::Column::new()
-            .spacing(16)
+            .spacing(10)
             .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::icon::from_name("color-select-symbolic").size(64))
+            .push(widget::icon::from_name("color-select-symbolic").size(48))
             .push(widget::text::title3(fl!("welcome-title")))
             .push(widget::text::body(fl!("welcome-body")))
             .push(pick_icon_button(app)),
     )
     .center_x(Length::Fill)
-    .padding(48)
+    .padding(24)
     .into()
 }
 
 fn result_view<'a>(app: &'a AppModel, p: &PickedColor) -> Element<'a, Message> {
     let mut col = widget::Column::new()
-        .spacing(16)
+        .spacing(10)
         .push(hero_card(app, p))
         .push(formats_card(app, p));
     if !app.history.is_empty() {
@@ -79,7 +79,7 @@ fn hero_card<'a>(app: &'a AppModel, p: &PickedColor) -> Element<'a, Message> {
     // Hero swatch: fade-in via alpha when a fresh pick just landed.
     // No size animation here so the headline next to it doesn't reflow.
     let alpha = ease_out_cubic(anim_progress(app.hero_anim_start));
-    let swatch = animated_color_block(p.rgb, 80.0, alpha);
+    let swatch = animated_color_block(p.rgb, 56.0, alpha);
 
     let icon_name = if app.is_recently_copied(&p.hex()) {
         "object-select-symbolic"
@@ -98,7 +98,7 @@ fn hero_card<'a>(app: &'a AppModel, p: &PickedColor) -> Element<'a, Message> {
 
     // [swatch | hex + copy | (filler) | pick]
     let row = widget::Row::new()
-        .spacing(16)
+        .spacing(12)
         .align_y(cosmic::iced::Alignment::Center)
         .push(swatch)
         .push(headline)
@@ -106,7 +106,7 @@ fn hero_card<'a>(app: &'a AppModel, p: &PickedColor) -> Element<'a, Message> {
         .push(pick_icon_button(app));
 
     widget::container(row)
-        .padding(14)
+        .padding(10)
         .width(Length::Fill)
         .class(cosmic::theme::style::Container::Card)
         .into()
@@ -143,11 +143,11 @@ fn formats_card<'a>(app: &'a AppModel, p: &PickedColor) -> Element<'a, Message> 
 }
 
 fn history_card(app: &AppModel) -> Element<'_, Message> {
-    let mut strip = widget::Row::new().spacing(8);
+    let mut strip = widget::Row::new().spacing(6);
     for (i, c) in app.history.iter().enumerate() {
         strip = strip.push(history_chip(app, i, c.rgb));
     }
-    let strip_padded = widget::container(strip).padding([0, 0, 12, 0]);
+    let strip_padded = widget::container(strip).padding([0, 0, 8, 0]);
     let scrollable_strip = widget::scrollable(strip_padded).direction(
         cosmic::iced::widget::scrollable::Direction::Horizontal(
             cosmic::iced::widget::scrollable::Scrollbar::new(),
@@ -163,25 +163,22 @@ fn history_card(app: &AppModel) -> Element<'_, Message> {
         );
     widget::container(
         widget::Column::new()
-            .spacing(12)
+            .spacing(8)
             .push(header)
             .push(scrollable_strip),
     )
-    .padding(20)
+    .padding(12)
     .width(Length::Fill)
     .class(cosmic::theme::style::Container::Card)
     .into()
 }
 
 fn history_chip(app: &AppModel, idx: usize, rgb: (u8, u8, u8)) -> Element<'_, Message> {
-    // Freshest entry slides + fades in: width grows from 0 to 36 (which
-    // pushes older chips rightward, reading like a real insertion) and the
-    // swatch alpha ramps in lockstep. Older chips render statically.
     let inner = if idx == 0 && app.chip_anim_start.is_some() {
         let p = ease_out_cubic(anim_progress(app.chip_anim_start));
-        animated_color_block(rgb, 36.0 * p, p)
+        animated_color_block(rgb, 28.0 * p, p)
     } else {
-        color_block(rgb, 36.0)
+        color_block(rgb, 28.0)
     };
     widget::button::custom(inner)
         .padding(0)

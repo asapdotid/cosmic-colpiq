@@ -19,10 +19,10 @@ use cosmic::prelude::*;
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget;
 
-const APP_ID: &str = "com.pyxyll.CosmicToysApplet";
+const APP_ID: &str = "com.asapdotid.ColpiqApplet";
 /// We share the same config namespace as the daemon and GUI so a single
 /// history list is the source of truth across all three components.
-const HISTORY_APP_ID: &str = "com.pyxyll.CosmicToys";
+const HISTORY_APP_ID: &str = "com.asapdotid.Colpiq";
 const HISTORY_LIMIT_DISPLAYED: usize = 8;
 
 /// One launchable tool: its daemon id, a thunk that resolves the button
@@ -166,10 +166,10 @@ impl cosmic::Application for AppModel {
                                 None,
                             );
                             popup_settings.positioner.size_limits = Limits::NONE
-                                .max_width(360.0)
-                                .min_width(280.0)
-                                .min_height(160.0)
-                                .max_height(420.0);
+                                .max_width(280.0)
+                                .min_width(220.0)
+                                .min_height(120.0)
+                                .max_height(360.0);
                             popup_settings
                         },
                         None,
@@ -180,7 +180,7 @@ impl cosmic::Application for AppModel {
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Message> {
-        let mut content = widget::Column::new().padding(12).spacing(12);
+        let mut content = widget::Column::new().padding(10).spacing(8);
 
         // One launcher button per enabled tool, in TOOLS order. The first
         // enabled tool gets the prominent "suggested" styling; the rest are
@@ -219,7 +219,7 @@ impl cosmic::Application for AppModel {
                     .width(Length::Fill)
                     .into()
             } else {
-                let mut row = widget::Row::new().spacing(6);
+                let mut row = widget::Row::new().spacing(5);
                 for (i, c) in self
                     .history
                     .iter()
@@ -263,7 +263,7 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::SpawnTool(tool) => {
-                let _ = std::process::Command::new("cosmic-toysd")
+                let _ = std::process::Command::new("colpiq")
                     .arg("run")
                     .arg(&tool)
                     .spawn();
@@ -284,7 +284,7 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::OpenGui => {
-                let _ = std::process::Command::new("cosmic-toys").spawn();
+                let _ = std::process::Command::new("colpiq").spawn();
                 return self.close_popup();
             }
         }
@@ -308,7 +308,7 @@ impl AppModel {
     }
 
     fn chip(&self, idx: usize, rgb: (u8, u8, u8)) -> Element<'_, Message> {
-        widget::button::custom(self.color_block(rgb, 32.0))
+        widget::button::custom(self.color_block(rgb, 26.0))
             .padding(0)
             .class(cosmic::theme::style::Button::Standard)
             .on_press(Message::SelectHistory(idx))

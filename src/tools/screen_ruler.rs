@@ -13,9 +13,9 @@ use cosmic::widget;
 pub fn page(_app: &AppModel) -> Element<'_, Message> {
     widget::container(
         widget::Column::new()
-            .spacing(16)
+            .spacing(10)
             .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::icon::from_name("preferences-desktop-display-symbolic").size(64))
+            .push(widget::icon::from_name("preferences-desktop-display-symbolic").size(48))
             .push(widget::text::title3(fl!("screen-ruler-title")))
             .push(widget::text::body(fl!("screen-ruler-body")))
             .push(
@@ -24,7 +24,7 @@ pub fn page(_app: &AppModel) -> Element<'_, Message> {
             ),
     )
     .center_x(Length::Fill)
-    .padding(48)
+    .padding(24)
     .into()
 }
 
@@ -47,7 +47,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
             widget::Row::new()
                 .spacing(12)
                 .align_y(cosmic::iced::Alignment::Center)
-                .push(slider.width(Length::Fixed(180.0)))
+                .push(slider.width(Length::Fixed(140.0)))
                 .push(value_label),
         )
     };
@@ -57,7 +57,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
         cfg.screen_ruler_line_color.clone(),
     )
     .on_input(Message::SetScreenRulerLineColor)
-    .width(Length::Fixed(180.0));
+    .width(Length::Fixed(140.0));
     let color_row = widget::settings::item(
         fl!("screen-ruler-line-color"),
         widget::Row::new()
@@ -90,7 +90,7 @@ pub fn settings_section<'a>(app: &'a AppModel) -> Element<'a, Message> {
     let style_row = widget::settings::item(fl!("screen-ruler-line-style"), style_dropdown);
 
     let reset_row = widget::Row::new()
-        .padding(8)
+        .padding([4, 8])
         .align_y(cosmic::iced::Alignment::Center)
         .push(widget::Space::new().width(Length::Fill))
         .push(

@@ -1,8 +1,8 @@
-pkgbase = cosmic-toys
-	pkgdesc = PowerToys-style toolbox for the COSMIC desktop (daemon + GUI + panel applet)
+pkgbase = colpiq
+	pkgdesc = PowerToys-style toolbox for the COSMIC desktop (GUI + panel applet)
 	pkgver = 0.3.0
 	pkgrel = 1
-	url = https://github.com/Pyxyll/cosmic-toys
+	url = https://github.com/asapdotid/colpiq
 	arch = x86_64
 	license = MIT
 	makedepends = rust
@@ -16,7 +16,7 @@ pkgbase = cosmic-toys
 	depends = wayland
 	conflicts = cosmic-color-picker
 	replaces = cosmic-color-picker
-	source = git+https://github.com/Pyxyll/cosmic-toys.git#tag=v0.3.0
+	source = git+https://github.com/asapdotid/colpiq.git#tag=v0.3.0
 	sha256sums = SKIP
 
-pkgname = cosmic-toys
+pkgname = colpiq

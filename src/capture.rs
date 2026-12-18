@@ -13,7 +13,7 @@ pub fn screenshot() -> io::Result<image::RgbaImage> {
         // grim isn't installed (or isn't on PATH). Launched from the panel
         // there's no terminal to see this, so make it a visible notification.
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let msg = "grim is not installed. cosmic-toys needs grim 1.5.0 or \
+            let msg = "grim is not installed. colpiq needs grim 1.5.0 or \
                        newer to capture the screen.";
             notify_failure(msg);
             return Err(io::Error::new(io::ErrorKind::NotFound, msg));
@@ -52,7 +52,7 @@ fn notify_failure(body: &str) {
     let _ = Command::new("notify-send")
         .args([
             "--app-name",
-            "cosmic-toys",
+            "colpiq",
             "--icon",
             "dialog-error-symbolic",
             "--expire-time",

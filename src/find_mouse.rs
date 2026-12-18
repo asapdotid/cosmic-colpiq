@@ -2,7 +2,7 @@
 //! the cursor on whichever monitor the cursor is on.
 //!
 //! Workflow:
-//! - Hotkey fires `cosmic-toysd run find_mouse`. Layer surfaces are
+//! - Hotkey fires `colpiq run find_mouse`. Layer surfaces are
 //!   created across every output but rendered fully transparent — nothing
 //!   visible yet.
 //! - As soon as the user moves the mouse, the layer surface on the
@@ -50,13 +50,8 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
 
-// Defaults matching gui/src/config.rs::Config::default(). The GUI writes
-// per-field cosmic-config files; if any are missing we fall back to these.
-const DEFAULT_RADIUS_PX: u32 = 90;
-const DEFAULT_RING_THICKNESS_PX: u32 = 4;
-const DEFAULT_RING_ALPHA: u8 = 220;
-const DEFAULT_DIM_ALPHA: u8 = 140;
-const DEFAULT_FEATHER_PX: u32 = 28;
+use crate::color::PickedColor;
+use crate::config::Config;
 
 #[derive(Debug, Clone, Copy)]
 struct SpotlightConfig {
@@ -71,68 +66,18 @@ struct SpotlightConfig {
 
 impl SpotlightConfig {
     fn load() -> Self {
+        let cfg = Config::load();
         Self {
-            radius: read_field("mouse_find_radius_px")
-                .unwrap_or(DEFAULT_RADIUS_PX) as f32,
-            ring_thickness: read_field("mouse_find_ring_thickness_px")
-                .unwrap_or(DEFAULT_RING_THICKNESS_PX) as f32,
-            ring_alpha: read_field("mouse_find_ring_alpha")
-                .unwrap_or(DEFAULT_RING_ALPHA as u32) as u8,
-            dim_alpha: read_field("mouse_find_dim_alpha")
-                .unwrap_or(DEFAULT_DIM_ALPHA as u32) as u8,
-            feather: read_field("mouse_find_feather_px")
-                .unwrap_or(DEFAULT_FEATHER_PX) as f32,
-            ring_rgb: read_color_field("mouse_find_ring_color")
+            radius: cfg.mouse_find_radius_px as f32,
+            ring_thickness: cfg.mouse_find_ring_thickness_px as f32,
+            ring_alpha: cfg.mouse_find_ring_alpha,
+            dim_alpha: cfg.mouse_find_dim_alpha,
+            feather: cfg.mouse_find_feather_px as f32,
+            ring_rgb: PickedColor::from_hex(&cfg.mouse_find_ring_color)
+                .map(|c| c.rgb)
                 .unwrap_or((255, 255, 255)),
         }
     }
-}
-
-/// Read a string cosmic-config field, expecting a `#RRGGBB` hex color.
-/// cosmic-config writes strings as RON-quoted, e.g. `"#FFFFFF"`, so we
-/// trim the quotes before parsing. Returns None on any parse failure
-/// so callers fall back to white.
-fn read_color_field(field: &str) -> Option<(u8, u8, u8)> {
-    let xdg_config = std::env::var("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_default();
-            std::path::PathBuf::from(home).join(".config")
-        });
-    let path = xdg_config
-        .join("cosmic")
-        .join("com.pyxyll.CosmicToys")
-        .join("v1")
-        .join(field);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let s = raw.trim().trim_matches('"');
-    let s = s.trim_start_matches('#');
-    if s.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
-    Some((r, g, b))
-}
-
-/// Read a u32-valued cosmic-config field for our app. Each field cosmic-
-/// config writes lives in its own file under the v1 dir, RON-serialized.
-/// For integers the file content is just the number. Returns None if the
-/// file is missing or unparseable, so callers can fall back to defaults.
-fn read_field(field: &str) -> Option<u32> {
-    let xdg_config = std::env::var("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_default();
-            std::path::PathBuf::from(home).join(".config")
-        });
-    let path = xdg_config
-        .join("cosmic")
-        .join("com.pyxyll.CosmicToys")
-        .join("v1")
-        .join(field);
-    std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
 pub fn show() -> io::Result<()> {
@@ -224,7 +169,7 @@ impl State {
             qh,
             surface.clone(),
             Layer::Overlay,
-            Some("cosmic-toys-find-mouse"),
+            Some("colpiq-find-mouse"),
             Some(&wl_output),
         );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);

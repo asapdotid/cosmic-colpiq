@@ -53,6 +53,8 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
 
+use crate::color::PickedColor;
+use crate::config::Config;
 use crate::{capture, font};
 
 // Constants we don't expose for config — internal layout / alpha values
@@ -65,13 +67,6 @@ const LABEL_PAD_Y: i32 = 4;
 const LABEL_OFFSET: i32 = 16;
 const MAG_SOURCE_SIZE: i32 = 15; // odd so there's a centre pixel
 const MAG_OFFSET: i32 = 24;
-
-// Defaults mirror gui/src/config.rs::Config::default() — fallback if the
-// per-field cosmic-config files don't exist.
-const DEFAULT_LINE_THICKNESS: u32 = 2;
-const DEFAULT_CROSSHAIR_ALPHA: u8 = 90;
-const DEFAULT_MAG_ZOOM: u32 = 8;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LineStyle {
     Solid,
@@ -114,94 +109,40 @@ struct RulerConfig {
 
 impl RulerConfig {
     fn load() -> Self {
+        let cfg = Config::load();
         Self {
-            line_thickness: read_u32("screen_ruler_line_thickness_px")
-                .unwrap_or(DEFAULT_LINE_THICKNESS) as i32,
-            line_rgb: read_color("screen_ruler_line_color")
+            line_thickness: cfg.screen_ruler_line_thickness_px as i32,
+            line_rgb: PickedColor::from_hex(&cfg.screen_ruler_line_color)
+                .map(|c| c.rgb)
                 .unwrap_or((255, 255, 255)),
-            crosshair_alpha: read_u32("screen_ruler_crosshair_alpha")
-                .unwrap_or(DEFAULT_CROSSHAIR_ALPHA as u32) as u8,
-            mag_zoom: read_u32("screen_ruler_magnifier_zoom")
-                .unwrap_or(DEFAULT_MAG_ZOOM) as i32,
-            magnifier_default: read_bool("screen_ruler_magnifier_default")
-                .unwrap_or(false),
-            line_style: read_string("screen_ruler_line_style")
-                .map(|s| LineStyle::parse(&s))
-                .unwrap_or(LineStyle::Solid),
-            snap_angles_deg: collect_snap_angles(),
+            crosshair_alpha: cfg.screen_ruler_crosshair_alpha,
+            mag_zoom: cfg.screen_ruler_magnifier_zoom as i32,
+            magnifier_default: cfg.screen_ruler_magnifier_default,
+            line_style: LineStyle::parse(&cfg.screen_ruler_line_style),
+            snap_angles_deg: collect_snap_angles(&cfg),
         }
     }
 }
 
 /// Expand the four GUI snap-group toggles into a concrete angle list.
-/// Defaults match `Config::default()` in the GUI (cardinals + diagonals).
-fn collect_snap_angles() -> Vec<f32> {
-    let cardinals = read_bool("screen_ruler_snap_cardinals").unwrap_or(true);
-    let diagonals = read_bool("screen_ruler_snap_diagonals").unwrap_or(true);
-    let thirds = read_bool("screen_ruler_snap_thirds").unwrap_or(false);
-    let octants = read_bool("screen_ruler_snap_octants").unwrap_or(false);
+fn collect_snap_angles(cfg: &Config) -> Vec<f32> {
     let mut out = Vec::new();
-    if cardinals {
+    if cfg.screen_ruler_snap_cardinals {
         out.push(0.0);
         out.push(90.0);
     }
-    if diagonals {
+    if cfg.screen_ruler_snap_diagonals {
         out.push(45.0);
     }
-    if thirds {
+    if cfg.screen_ruler_snap_thirds {
         out.push(30.0);
         out.push(60.0);
     }
-    if octants {
+    if cfg.screen_ruler_snap_octants {
         out.push(15.0);
         out.push(75.0);
     }
     out
-}
-
-fn read_string(field: &str) -> Option<String> {
-    let path = config_path(field);
-    std::fs::read_to_string(path).ok()
-}
-
-/// Read a cosmic-config field as u32 (also covers u8 — caller clamps).
-fn read_u32(field: &str) -> Option<u32> {
-    let path = config_path(field);
-    std::fs::read_to_string(path).ok()?.trim().parse().ok()
-}
-
-/// Read a string cosmic-config field expecting `#RRGGBB` hex.
-fn read_color(field: &str) -> Option<(u8, u8, u8)> {
-    let path = config_path(field);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let s = raw.trim().trim_matches('"').trim_start_matches('#');
-    if s.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
-    Some((r, g, b))
-}
-
-fn read_bool(field: &str) -> Option<bool> {
-    let path = config_path(field);
-    let raw = std::fs::read_to_string(path).ok()?;
-    raw.trim().parse().ok()
-}
-
-fn config_path(field: &str) -> std::path::PathBuf {
-    let xdg_config = std::env::var("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_default();
-            std::path::PathBuf::from(home).join(".config")
-        });
-    xdg_config
-        .join("cosmic")
-        .join("com.pyxyll.CosmicToys")
-        .join("v1")
-        .join(field)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -345,7 +286,7 @@ impl State {
             qh,
             surface.clone(),
             Layer::Overlay,
-            Some("cosmic-toys-screen-ruler"),
+            Some("colpiq-screen-ruler"),
             Some(&wl_output),
         );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);

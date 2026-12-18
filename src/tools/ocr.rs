@@ -28,15 +28,15 @@ pub fn page(_app: &AppModel) -> Element<'_, Message> {
             .push(widget::text::body(fl!("ocr-alpha-headline")))
             .push(widget::text::caption(fl!("ocr-alpha-body"))),
     )
-    .padding(12)
-    .width(Length::Fixed(480.0))
+    .padding(10)
+    .width(Length::Fill)
     .class(cosmic::theme::style::Container::Card);
 
     widget::container(
         widget::Column::new()
-            .spacing(16)
+            .spacing(10)
             .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::icon::from_name("accessories-text-editor-symbolic").size(64))
+            .push(widget::icon::from_name("accessories-text-editor-symbolic").size(48))
             .push(title)
             .push(widget::text::body(fl!("ocr-body")))
             .push(caveat)
@@ -46,6 +46,6 @@ pub fn page(_app: &AppModel) -> Element<'_, Message> {
             ),
     )
     .center_x(Length::Fill)
-    .padding(48)
+    .padding(24)
     .into()
 }

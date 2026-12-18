@@ -1,6 +1,6 @@
 use cosmic::cosmic_config::{CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
 
-/// Subset of the GUI's `com.pyxyll.CosmicToys` config that the applet cares
+/// Subset of the GUI's `com.asapdotid.Colpiq` config that the applet cares
 /// about. Only the fields declared here are read; the GUI owns writing them.
 /// The `applet_show_*` flags decide which tool launchers the popup renders —
 /// the GUI's "Panel Applet" settings section is the single writer.

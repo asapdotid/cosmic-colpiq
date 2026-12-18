@@ -1,6 +1,19 @@
 //! Persistent configuration stored via cosmic-config.
 
+use std::path::PathBuf;
 use cosmic::cosmic_config::{self, CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
+
+pub const APP_ID: &str = "com.asapdotid.Colpiq";
+pub const HISTORY_LIMIT: usize = 64;
+
+pub fn xdg_config_home() -> PathBuf {
+    std::env::var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            let home = std::env::var("HOME").unwrap_or_default();
+            PathBuf::from(home).join(".config")
+        })
+}
 
 #[derive(Debug, Clone, CosmicConfigEntry, Eq, PartialEq)]
 #[version = 1]
@@ -9,8 +22,7 @@ pub struct Config {
     /// limit defined in `app.rs`. Stored as strings rather than packed ints
     /// so the on-disk config file stays human-readable and editable.
     pub history: Vec<String>,
-    /// Per-format toggles for the result view. Defaults match PowerToys
-    /// (HEX/RGB/HSL/HSV on, OKLCH off). Order in the UI is fixed; users who
+    /// Per-format toggles for the result view (HEX/RGB/HSL/HSV/OKLCH all on).
     /// want a different order can edit the file directly.
     pub format_hex: bool,
     pub format_rgb: bool,
@@ -77,7 +89,7 @@ impl Default for Config {
             format_rgb: true,
             format_hsl: true,
             format_hsv: true,
-            format_oklch: false,
+            format_oklch: true,
             mouse_find_radius_px: 90,
             mouse_find_ring_thickness_px: 4,
             mouse_find_ring_alpha: 220,
@@ -98,6 +110,23 @@ impl Default for Config {
             applet_show_find_mouse: false,
             applet_show_screen_ruler: false,
             applet_show_ocr: false,
+        }
+    }
+}
+impl Config {
+    pub fn load() -> Self {
+        cosmic_config::Config::new(APP_ID, Self::VERSION)
+            .ok()
+            .and_then(|ctx| Self::get_entry(&ctx).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn push_history(hex: &str) {
+        if let Ok(ctx) = cosmic_config::Config::new(APP_ID, Self::VERSION) {
+            let mut cfg = Self::get_entry(&ctx).unwrap_or_default();
+            cfg.history.insert(0, hex.to_string());
+            cfg.history.truncate(HISTORY_LIMIT);
+            let _ = cfg.write_entry(&ctx);
         }
     }
 }

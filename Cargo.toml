@@ -1,7 +1,98 @@
 [workspace]
-members = ["applet", "daemon", "gui"]
+members = ["applet"]
 resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/asapdotid/colpiq"
+
+[workspace.dependencies]
+i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl = "0.10"
+rust-embed = "8.7"
+cosmic-config = { git = "https://github.com/pop-os/libcosmic.git" }
+
+[package]
+name = "colpiq"
+description = "PowerToys-style toolbox for the COSMIC desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "colpiq"
+path = "src/main.rs"
+
+[dependencies]
+cosmic-config.workspace = true
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+regex = "1"
+rust-embed.workspace = true
+smithay-client-toolkit = "0.19"
+tiny-skia = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+wayland-client = "0.31"
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic.git"
+features = [
+    "about",
+    "dbus-config",
+    "single-instance",
+    "tokio",
+    "wayland",
+    "wgpu",
+    "winit",
+    "xdg-portal",
+]
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = true
+
+# ----- Distribution metadata -----
+# Single .deb / .rpm bundles both workspace binaries (GUI and applet) along with
+# their .desktop entries, icon, and metainfo.
+
+[package.metadata.deb]
+name = "colpiq"
+maintainer = "asapdotid"
+copyright = "2026, asapdotid"
+license-file = ["LICENSE", "0"]
+extended-description = """\
+PowerToys-style toolbox for the COSMIC desktop. Native Wayland overlays \
+(Color Picker, Find Mouse, Screen Ruler, OCR) with a libcosmic settings GUI \
+and panel applet."""
+section = "graphics"
+priority = "optional"
+depends = "$auto, grim, wl-clipboard, libnotify-bin, libxkbcommon0, libwayland-client0"
+assets = [
+    ["target/release/colpiq",                           "usr/bin/",                             "755"],
+    ["target/release/colpiq-applet",                    "usr/bin/",                             "755"],
+    ["resources/com.asapdotid.Colpiq.desktop",           "usr/share/applications/",              "644"],
+    ["applet/resources/com.asapdotid.ColpiqApplet.desktop", "usr/share/applications/",           "644"],
+    ["resources/com.asapdotid.Colpiq.svg",               "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["resources/com.asapdotid.Colpiq.metainfo.xml",      "usr/share/metainfo/",                  "644"],
+    ["README.md",                                              "usr/share/doc/colpiq/README.md", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "colpiq"
+license = "MIT"
+summary = "PowerToys-style toolbox for the COSMIC desktop"
+requires = { grim = "*", "wl-clipboard" = "*", libnotify = "*", libxkbcommon = "*" }
+assets = [
+    { source = "target/release/colpiq",                           dest = "/usr/bin/colpiq",                                  mode = "755" },
+    { source = "target/release/colpiq-applet",                    dest = "/usr/bin/colpiq-applet",                           mode = "755" },
+    { source = "resources/com.asapdotid.Colpiq.desktop",           dest = "/usr/share/applications/com.asapdotid.Colpiq.desktop", mode = "644" },
+    { source = "applet/resources/com.asapdotid.ColpiqApplet.desktop", dest = "/usr/share/applications/com.asapdotid.ColpiqApplet.desktop", mode = "644" },
+    { source = "resources/com.asapdotid.Colpiq.svg",               dest = "/usr/share/icons/hicolor/scalable/apps/com.asapdotid.Colpiq.svg", mode = "644" },
+    { source = "resources/com.asapdotid.Colpiq.metainfo.xml",      dest = "/usr/share/metainfo/com.asapdotid.Colpiq.metainfo.xml", mode = "644" },
+    { source = "README.md",                                              dest = "/usr/share/doc/colpiq/README.md",                  mode = "644" },
+]

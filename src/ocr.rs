@@ -87,7 +87,7 @@ pub struct Word {
 pub fn show() -> io::Result<()> {
     if Command::new("tesseract").arg("--version").output().is_err() {
         eprintln!(
-            "cosmic-toysd: ocr: `tesseract` not found on PATH. \
+            "colpiq: ocr: `tesseract` not found on PATH. \
              Install with `sudo pacman -S tesseract tesseract-data-eng` \
              (or your distro's equivalent)."
         );
@@ -97,7 +97,7 @@ pub fn show() -> io::Result<()> {
     let started = Instant::now();
     let image = capture::screenshot()?;
     eprintln!(
-        "cosmic-toysd: ocr: captured {}x{} in {} ms",
+        "colpiq: ocr: captured {}x{} in {} ms",
         image.width(),
         image.height(),
         started.elapsed().as_millis()
@@ -107,7 +107,7 @@ pub fn show() -> io::Result<()> {
     // Reading order — sort defensively even though tesseract usually
     // emits in roughly the right order.
     words.sort_by_key(|w| (w.block, w.par, w.line, w.word_num, w.x));
-    eprintln!("cosmic-toysd: ocr: recognized {} words", words.len());
+    eprintln!("colpiq: ocr: recognized {} words", words.len());
 
     // Now the SCTK overlay.
     let conn = Connection::connect_to_env().map_err(io::Error::other)?;
@@ -185,7 +185,7 @@ fn run_tesseract(image: &image::RgbaImage) -> io::Result<Vec<Word>> {
         )));
     }
     eprintln!(
-        "cosmic-toysd: ocr: tesseract returned in {} ms",
+        "colpiq: ocr: tesseract returned in {} ms",
         started.elapsed().as_millis()
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -194,7 +194,7 @@ fn run_tesseract(image: &image::RgbaImage) -> io::Result<Vec<Word>> {
 
 fn png_tempfile(image: &image::RgbaImage) -> io::Result<PathBuf> {
     let path = std::env::temp_dir().join(format!(
-        "cosmic-toys-ocr-{}-{}.png",
+        "colpiq-ocr-{}-{}.png",
         std::process::id(),
         Instant::now().elapsed().as_nanos()
     ));
@@ -298,7 +298,7 @@ fn deliver_copy(text: &str) {
         preview = preview.chars().take(60).collect::<String>() + "…";
     }
     let _ = Command::new("notify-send")
-        .arg("cosmic-toys")
+        .arg("colpiq")
         .arg(format!("Copied: {preview}"))
         .status();
 }
@@ -360,7 +360,7 @@ impl State {
             qh,
             surface.clone(),
             Layer::Overlay,
-            Some("cosmic-toys-ocr"),
+            Some("colpiq-ocr"),
             Some(&wl_output),
         );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);

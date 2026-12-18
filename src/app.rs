@@ -6,11 +6,9 @@
 //! binding and the autostart toggle. About is the standard libcosmic
 //! about widget.
 
-use crate::autostart;
 use crate::color::PickedColor;
-use crate::config::Config;
+use crate::config::{Config, HISTORY_LIMIT};
 use crate::fl;
-use crate::ipc;
 use crate::shortcut;
 use cosmic::Application;
 use cosmic::app::{Core, Task};
@@ -34,8 +32,6 @@ pub struct AppModel {
     pub(crate) history: Vec<PickedColor>,
     /// Sidebar navigation state.
     pub(crate) nav: nav_bar::Model,
-    /// Cached "is autostart enabled?" so the toggle reflects on-disk truth.
-    pub(crate) autostart_enabled: bool,
     /// Currently-bound shortcuts keyed by tool id. Missing entry = unbound.
     pub(crate) shortcut_current: std::collections::HashMap<String, String>,
     /// `Some(tool_id)` while the user is in "press a combo" mode for that
@@ -109,7 +105,6 @@ pub enum Message {
     SelectHistory(usize),
     ClearHistory,
     UpdateConfig(Config),
-    ToggleAutostart(bool),
     ToggleFormat(Format, bool),
     /// Click on a shortcut button — start listening for the next combo
     /// to bind to the named tool.
@@ -198,7 +193,7 @@ impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
     type Flags = ();
     type Message = Message;
-    const APP_ID: &'static str = "com.pyxyll.CosmicToys";
+    const APP_ID: &'static str = "com.asapdotid.Colpiq";
 
     fn core(&self) -> &Core {
         &self.core
@@ -253,7 +248,6 @@ impl cosmic::Application for AppModel {
             picking: false,
             history,
             nav,
-            autostart_enabled: autostart::is_enabled(),
             shortcut_current: load_all_shortcuts(),
             capturing_shortcut: None,
             shortcut_status: None,
@@ -273,8 +267,7 @@ impl cosmic::Application for AppModel {
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
         self.nav.activate(id);
         // Refresh page-specific cached state on entry — covers external edits
-        // to the autostart file or shortcut config since the GUI was opened.
-        self.autostart_enabled = autostart::is_enabled();
+        // to shortcut config since the GUI was opened.
         self.shortcut_current = load_all_shortcuts();
         // Leaving Settings mid-capture should cancel cleanly. Also reset
         // the drill-in so re-entering Settings always lands on the hub.
@@ -307,7 +300,7 @@ impl cosmic::Application for AppModel {
         };
 
         widget::container(widget::scrollable(
-            widget::container(body).padding([16, 24, 24, 24]).max_width(640),
+            widget::container(body).padding([12, 16, 16, 16]).max_width(520),
         ))
         .center_x(Length::Fill)
         .into()
@@ -352,43 +345,25 @@ impl cosmic::Application for AppModel {
                 self.picking = true;
                 return Task::perform(
                     async {
-                        if let Some(result) = ipc::request_pick().await {
-                            return result;
-                        }
-                        tokio::task::spawn_blocking(|| {
-                            let out = std::process::Command::new("cosmic-toysd")
-                                .arg("--quiet")
-                                .output()
-                                .ok()?;
-                            if !out.status.success() {
-                                return None;
-                            }
-                            let s = String::from_utf8(out.stdout).ok()?;
-                            let trimmed = s.trim();
-                            if trimmed.is_empty() {
-                                None
-                            } else {
-                                Some(trimmed.to_string())
-                            }
-                        })
-                        .await
-                        .ok()
-                        .flatten()
+                        tokio::task::spawn_blocking(crate::overlay::pick_color)
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok())
+                            .flatten()
                     },
                     |hex| cosmic::Action::App(Message::PickResult(hex)),
                 );
             }
             Message::PickResult(hex) => {
                 self.picking = false;
-                // The daemon already persisted this pick to the on-disk
-                // history (both for IPC and one-shot paths). Don't write
-                // again here — `watch_config` will deliver the change via
-                // `UpdateConfig`, which is also where chip-anim triggers.
-                // We only set `picked` + hero anim here for instant feedback
-                // ahead of the watch round-trip.
                 if let Some(picked) = hex.as_deref().and_then(PickedColor::from_hex) {
+                    let now = Instant::now();
                     self.picked = Some(picked);
-                    self.hero_anim_start = Some(Instant::now());
+                    self.hero_anim_start = Some(now);
+                    self.chip_anim_start = Some(now);
+                    self.history.insert(0, picked);
+                    self.history.truncate(HISTORY_LIMIT);
+                    self.save_history();
                 }
             }
             Message::Copy(text) => {
@@ -436,50 +411,23 @@ impl cosmic::Application for AppModel {
                     self.picked = Some(top);
                     self.hero_anim_start = Some(now);
                 }
-                if head_changed && self.history.first().is_some() {
+                if head_changed && !self.history.is_empty() {
                     self.chip_anim_start = Some(now);
                 }
             }
-            Message::ToggleFormat(format, on) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    match format {
-                        Format::Hex => new_config.format_hex = on,
-                        Format::Rgb => new_config.format_rgb = on,
-                        Format::Hsl => new_config.format_hsl = on,
-                        Format::Hsv => new_config.format_hsv = on,
-                        Format::Oklch => new_config.format_oklch = on,
-                    }
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
-            Message::ToggleAppletTool(tool, on) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    match tool {
-                        AppletTool::ColorPicker => new_config.applet_show_color_picker = on,
-                        AppletTool::MouseFind => new_config.applet_show_find_mouse = on,
-                        AppletTool::ScreenRuler => new_config.applet_show_screen_ruler = on,
-                        AppletTool::Ocr => new_config.applet_show_ocr = on,
-                    }
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
-            Message::ToggleAutostart(on) => {
-                let result = if on {
-                    autostart::enable()
-                } else {
-                    autostart::disable()
-                };
-                if let Err(e) = result {
-                    eprintln!("color picker: autostart toggle failed: {e}");
-                }
-                self.autostart_enabled = autostart::is_enabled();
-            }
+            Message::ToggleFormat(format, on) => self.update_config(|c| match format {
+                Format::Hex => c.format_hex = on,
+                Format::Rgb => c.format_rgb = on,
+                Format::Hsl => c.format_hsl = on,
+                Format::Hsv => c.format_hsv = on,
+                Format::Oklch => c.format_oklch = on,
+            }),
+            Message::ToggleAppletTool(tool, on) => self.update_config(|c| match tool {
+                AppletTool::ColorPicker => c.applet_show_color_picker = on,
+                AppletTool::MouseFind => c.applet_show_find_mouse = on,
+                AppletTool::ScreenRuler => c.applet_show_screen_ruler = on,
+                AppletTool::Ocr => c.applet_show_ocr = on,
+            }),
             Message::BeginCaptureShortcut(tool_id) => {
                 self.capturing_shortcut = Some(tool_id.clone());
                 self.shortcut_status = None;
@@ -487,7 +435,7 @@ impl cosmic::Application for AppModel {
                 // fire mid-capture. Other tools' bindings are untouched.
                 // Restored on cancel; overwritten on real save.
                 if let Err(e) = shortcut::clear(&tool_id) {
-                    eprintln!("cosmic-toys: temp-unbind {tool_id} failed: {e}");
+                    eprintln!("colpiq: temp-unbind {tool_id} failed: {e}");
                 }
             }
             Message::CaptureShortcut(key, modifiers) => {
@@ -506,7 +454,7 @@ impl cosmic::Application for AppModel {
                     if let Some(prev) = self.shortcut_current.get(&tool_id).cloned()
                         && let Err(e) = shortcut::set_binding(&tool_id, &prev)
                     {
-                        eprintln!("cosmic-toys: restore previous {tool_id} binding failed: {e}");
+                        eprintln!("colpiq: restore previous {tool_id} binding failed: {e}");
                     }
                     return Task::none();
                 }
@@ -544,12 +492,9 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::MouseFindTriggered => {
-                // Fire-and-forget: ask the daemon to run find_mouse. No
-                // response handling — the daemon's job is just to flash the
-                // overlay and exit; nothing to come back to the GUI for.
                 return Task::perform(
                     async {
-                        ipc::request_run("find_mouse").await;
+                        let _ = tokio::task::spawn_blocking(crate::find_mouse::show).await;
                     },
                     |_| cosmic::Action::None,
                 );
@@ -557,7 +502,7 @@ impl cosmic::Application for AppModel {
             Message::ScreenRulerTriggered => {
                 return Task::perform(
                     async {
-                        ipc::request_run("screen_ruler").await;
+                        let _ = tokio::task::spawn_blocking(crate::screen_ruler::show).await;
                     },
                     |_| cosmic::Action::None,
                 );
@@ -565,44 +510,20 @@ impl cosmic::Application for AppModel {
             Message::OcrTriggered => {
                 return Task::perform(
                     async {
-                        ipc::request_run("ocr").await;
+                        let _ = tokio::task::spawn_blocking(crate::ocr::show).await;
                     },
                     |_| cosmic::Action::None,
                 );
             }
-            Message::SetMouseFindField(field, value) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    match field {
-                        MouseFindField::Radius => {
-                            new_config.mouse_find_radius_px = value;
-                        }
-                        MouseFindField::RingThickness => {
-                            new_config.mouse_find_ring_thickness_px = value;
-                        }
-                        MouseFindField::RingAlpha => {
-                            new_config.mouse_find_ring_alpha = value.min(255) as u8;
-                        }
-                        MouseFindField::DimAlpha => {
-                            new_config.mouse_find_dim_alpha = value.min(255) as u8;
-                        }
-                        MouseFindField::Feather => {
-                            new_config.mouse_find_feather_px = value;
-                        }
-                    }
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
+            Message::SetMouseFindField(field, value) => self.update_config(|c| match field {
+                MouseFindField::Radius => c.mouse_find_radius_px = value,
+                MouseFindField::RingThickness => c.mouse_find_ring_thickness_px = value,
+                MouseFindField::RingAlpha => c.mouse_find_ring_alpha = value.min(255) as u8,
+                MouseFindField::DimAlpha => c.mouse_find_dim_alpha = value.min(255) as u8,
+                MouseFindField::Feather => c.mouse_find_feather_px = value,
+            }),
             Message::SetMouseFindRingColor(hex) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    new_config.mouse_find_ring_color = hex;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
+                self.update_config(|c| c.mouse_find_ring_color = hex);
             }
             Message::ShowSettingsSubPage(sub) => {
                 self.settings_subpage = sub;
@@ -610,112 +531,68 @@ impl cosmic::Application for AppModel {
                 // (the capture binding belongs to the sub-page we're leaving).
                 self.capturing_shortcut = None;
             }
-            Message::SetScreenRulerField(field, value) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    match field {
-                        ScreenRulerField::LineThickness => {
-                            new_config.screen_ruler_line_thickness_px = value;
-                        }
-                        ScreenRulerField::CrosshairAlpha => {
-                            new_config.screen_ruler_crosshair_alpha = value.min(255) as u8;
-                        }
-                        ScreenRulerField::MagnifierZoom => {
-                            new_config.screen_ruler_magnifier_zoom = value;
-                        }
-                    }
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
+            Message::SetScreenRulerField(field, value) => self.update_config(|c| match field {
+                ScreenRulerField::LineThickness => c.screen_ruler_line_thickness_px = value,
+                ScreenRulerField::CrosshairAlpha => {
+                    c.screen_ruler_crosshair_alpha = value.min(255) as u8;
                 }
-            }
+                ScreenRulerField::MagnifierZoom => c.screen_ruler_magnifier_zoom = value,
+            }),
             Message::SetScreenRulerLineColor(hex) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    new_config.screen_ruler_line_color = hex;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
+                self.update_config(|c| c.screen_ruler_line_color = hex);
             }
             Message::SetScreenRulerMagnifierDefault(on) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    new_config.screen_ruler_magnifier_default = on;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
+                self.update_config(|c| c.screen_ruler_magnifier_default = on);
             }
             Message::SetScreenRulerLineStyle(style) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    new_config.screen_ruler_line_style = style;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
+                self.update_config(|c| c.screen_ruler_line_style = style);
             }
-            Message::SetScreenRulerSnapGroup(group, on) => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let mut new_config = self.config.clone();
-                    match group {
-                        SnapGroup::Cardinals => new_config.screen_ruler_snap_cardinals = on,
-                        SnapGroup::Diagonals => new_config.screen_ruler_snap_diagonals = on,
-                        SnapGroup::Thirds => new_config.screen_ruler_snap_thirds = on,
-                        SnapGroup::Octants => new_config.screen_ruler_snap_octants = on,
-                    }
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
-            Message::ResetScreenRulerDefaults => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let defaults = Config::default();
-                    let mut new_config = self.config.clone();
-                    new_config.screen_ruler_line_thickness_px = defaults.screen_ruler_line_thickness_px;
-                    new_config.screen_ruler_line_color = defaults.screen_ruler_line_color;
-                    new_config.screen_ruler_crosshair_alpha = defaults.screen_ruler_crosshair_alpha;
-                    new_config.screen_ruler_magnifier_zoom = defaults.screen_ruler_magnifier_zoom;
-                    new_config.screen_ruler_magnifier_default = defaults.screen_ruler_magnifier_default;
-                    new_config.screen_ruler_line_style = defaults.screen_ruler_line_style;
-                    new_config.screen_ruler_snap_cardinals = defaults.screen_ruler_snap_cardinals;
-                    new_config.screen_ruler_snap_diagonals = defaults.screen_ruler_snap_diagonals;
-                    new_config.screen_ruler_snap_thirds = defaults.screen_ruler_snap_thirds;
-                    new_config.screen_ruler_snap_octants = defaults.screen_ruler_snap_octants;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
-            Message::ResetMouseFindDefaults => {
-                let app_id = <Self as cosmic::Application>::APP_ID;
-                if let Ok(ctx) = cosmic_config::Config::new(app_id, Config::VERSION) {
-                    let defaults = Config::default();
-                    let mut new_config = self.config.clone();
-                    new_config.mouse_find_radius_px = defaults.mouse_find_radius_px;
-                    new_config.mouse_find_ring_thickness_px = defaults.mouse_find_ring_thickness_px;
-                    new_config.mouse_find_ring_alpha = defaults.mouse_find_ring_alpha;
-                    new_config.mouse_find_dim_alpha = defaults.mouse_find_dim_alpha;
-                    new_config.mouse_find_feather_px = defaults.mouse_find_feather_px;
-                    new_config.mouse_find_ring_color = defaults.mouse_find_ring_color;
-                    let _ = new_config.write_entry(&ctx);
-                    self.config = new_config;
-                }
-            }
+            Message::SetScreenRulerSnapGroup(group, on) => self.update_config(|c| match group {
+                SnapGroup::Cardinals => c.screen_ruler_snap_cardinals = on,
+                SnapGroup::Diagonals => c.screen_ruler_snap_diagonals = on,
+                SnapGroup::Thirds => c.screen_ruler_snap_thirds = on,
+                SnapGroup::Octants => c.screen_ruler_snap_octants = on,
+            }),
+            Message::ResetScreenRulerDefaults => self.update_config(|c| {
+                let d = Config::default();
+                c.screen_ruler_line_thickness_px = d.screen_ruler_line_thickness_px;
+                c.screen_ruler_line_color = d.screen_ruler_line_color;
+                c.screen_ruler_crosshair_alpha = d.screen_ruler_crosshair_alpha;
+                c.screen_ruler_magnifier_zoom = d.screen_ruler_magnifier_zoom;
+                c.screen_ruler_magnifier_default = d.screen_ruler_magnifier_default;
+                c.screen_ruler_line_style = d.screen_ruler_line_style;
+                c.screen_ruler_snap_cardinals = d.screen_ruler_snap_cardinals;
+                c.screen_ruler_snap_diagonals = d.screen_ruler_snap_diagonals;
+                c.screen_ruler_snap_thirds = d.screen_ruler_snap_thirds;
+                c.screen_ruler_snap_octants = d.screen_ruler_snap_octants;
+            }),
+            Message::ResetMouseFindDefaults => self.update_config(|c| {
+                let d = Config::default();
+                c.mouse_find_radius_px = d.mouse_find_radius_px;
+                c.mouse_find_ring_thickness_px = d.mouse_find_ring_thickness_px;
+                c.mouse_find_ring_alpha = d.mouse_find_ring_alpha;
+                c.mouse_find_dim_alpha = d.mouse_find_dim_alpha;
+                c.mouse_find_feather_px = d.mouse_find_feather_px;
+                c.mouse_find_ring_color = d.mouse_find_ring_color;
+            }),
         }
         Task::none()
     }
 }
 
 impl AppModel {
-    fn save_history(&self) {
+    fn update_config(&mut self, f: impl FnOnce(&mut Config)) {
         if let Ok(ctx) = cosmic_config::Config::new(Self::APP_ID, Config::VERSION) {
             let mut new_config = self.config.clone();
-            new_config.history = self.history.iter().map(|p| p.hex()).collect();
+            f(&mut new_config);
             let _ = new_config.write_entry(&ctx);
+            self.config = new_config;
         }
+    }
+
+    fn save_history(&mut self) {
+        let history: Vec<String> = self.history.iter().map(|p| p.hex()).collect();
+        self.update_config(|c| c.history = history);
     }
 
     fn about_page(&self) -> Element<'_, Message> {
@@ -723,9 +600,9 @@ impl AppModel {
         // the binary runs from `target/release` before `just install` has
         // dropped the icon into the hicolor theme path.
         let icon_handle = widget::icon::from_svg_bytes(
-            include_bytes!("../resources/com.pyxyll.CosmicToys.svg").as_slice(),
+            include_bytes!("../resources/com.asapdotid.Colpiq.svg").as_slice(),
         );
-        let app_icon = widget::icon::icon(icon_handle).size(96);
+        let app_icon = widget::icon::icon(icon_handle).size(72);
 
         let hero = widget::Column::new()
             .spacing(6)
@@ -738,7 +615,7 @@ impl AppModel {
             )))
             .push(widget::text::body(fl!("about-tagline")));
 
-        const REPO: &str = "https://github.com/Pyxyll/cosmic-toys";
+        const REPO: &str = "https://github.com/asapdotid/colpiq";
         let link = |label: String, url: String| -> Element<'_, Message> {
             widget::button::link(label)
                 .on_press(Message::OpenUrl(url))
@@ -758,9 +635,9 @@ impl AppModel {
             ));
 
         widget::Column::new()
-            .spacing(24)
+            .spacing(16)
             .align_x(cosmic::iced::Alignment::Center)
-            .push(widget::container(hero).padding([24, 0, 0, 0]))
+            .push(widget::container(hero).padding([12, 0, 0, 0]))
             .push(links)
             .push(widget::text::caption(fl!("about-copyright")))
             .into()
@@ -783,14 +660,14 @@ impl AppModel {
         let row = |label: String, icon: &'static str, target: SettingsSubPage| -> Element<'_, Message> {
             widget::button::custom(
                 widget::Row::new()
-                    .spacing(12)
+                    .spacing(10)
                     .align_y(cosmic::iced::Alignment::Center)
-                    .push(widget::icon::from_name(icon).size(24))
+                    .push(widget::icon::from_name(icon).size(20))
                     .push(widget::text::body(label).width(Length::Fill))
                     .push(widget::icon::from_name("go-next-symbolic").size(16)),
             )
             .width(Length::Fill)
-            .padding([12, 16])
+            .padding([8, 12])
             .class(cosmic::theme::style::Button::MenuItem)
             .on_press(Message::ShowSettingsSubPage(target))
             .into()
@@ -833,7 +710,7 @@ impl AppModel {
         let header = self.settings_sub_header(fl!("settings-hub-ocr"));
         let shortcut = self.shortcut_section_for("ocr", fl!("settings-shortcut-ocr"));
         widget::Column::new()
-            .spacing(16)
+            .spacing(12)
             .push(header)
             .push(shortcut)
             .into()
@@ -846,7 +723,7 @@ impl AppModel {
             self.shortcut_section_for("screen_ruler", fl!("settings-shortcut-screen-ruler"));
         let visuals = crate::tools::screen_ruler::settings_section(self);
         widget::Column::new()
-            .spacing(16)
+            .spacing(12)
             .push(header)
             .push(shortcut)
             .push(visuals)
@@ -860,7 +737,7 @@ impl AppModel {
             self.shortcut_section_for("color_picker", fl!("settings-shortcut-picker"));
         let formats = crate::tools::color_picker::settings_section(self);
         widget::Column::new()
-            .spacing(16)
+            .spacing(12)
             .push(header)
             .push(shortcut)
             .push(formats)
@@ -874,24 +751,16 @@ impl AppModel {
             self.shortcut_section_for("find_mouse", fl!("settings-shortcut-mouse-find"));
         let spotlight = crate::tools::mouse_find::settings_section(self);
         widget::Column::new()
-            .spacing(16)
+            .spacing(12)
             .push(header)
             .push(shortcut)
             .push(spotlight)
             .into()
     }
 
-    /// App-level sub-page: autostart (and anywhere else we land app-wide
-    /// prefs going forward).
+    /// App-level sub-page: panel applet settings.
     fn settings_sub_app(&self) -> Element<'_, Message> {
         let header = self.settings_sub_header(fl!("settings-hub-app"));
-        let autostart = widget::settings::section()
-            .title(fl!("settings-startup"))
-            .add(widget::settings::item(
-                fl!("settings-autostart"),
-                widget::toggler(self.autostart_enabled).on_toggle(Message::ToggleAutostart),
-            ))
-            .add(widget::text::caption(fl!("settings-autostart-hint")));
         let applet = widget::settings::section()
             .title(fl!("settings-applet"))
             .add(widget::settings::item(
@@ -916,9 +785,8 @@ impl AppModel {
             ))
             .add(widget::text::caption(fl!("settings-applet-hint")));
         widget::Column::new()
-            .spacing(16)
+            .spacing(12)
             .push(header)
-            .push(autostart)
             .push(applet)
             .into()
     }
@@ -927,7 +795,7 @@ impl AppModel {
     /// content.
     fn settings_sub_header(&self, title: String) -> Element<'_, Message> {
         widget::Row::new()
-            .spacing(12)
+            .spacing(8)
             .align_y(cosmic::iced::Alignment::Center)
             .push(
                 widget::button::icon(widget::icon::from_name("go-previous-symbolic"))
